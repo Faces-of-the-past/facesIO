@@ -10,9 +10,10 @@ This repository solves two problems we have now, namely:
 1. The need for filtering and managing data from a collection.
 2. The need to publish a subset of that data.
 
-In addition, it solves a problem we'll have in the near future:
+In addition, it solves two problems we'll have in the near future:
 
 1. The need of adding data sources from different musea.
+2. The need to incorporate review forms from students.
 
 ## Vision
 
