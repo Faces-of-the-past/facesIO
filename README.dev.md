@@ -1,3 +1,7 @@
+## Adapter pattern
+
+![](docs/diagram-adapter.png)
+
 ## Current state
 
 The diagram below shows the actual implementation at its current state:

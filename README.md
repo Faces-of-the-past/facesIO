@@ -22,6 +22,4 @@ In order to make the user's life as easy as possible, we are letting the tool mi
 
 Each object, `Collection`, `Artwork` and `Face` represents an intuitive concept for an art historian. They encapsulate the methods the researchers can use on each of them.
 
-From a data acquisition point of view, we are using an adapter design pattern to simplify the data ingestion from different sources. See here for [detailed diagram](docs/diagram-adapter.png).
-
-
+From a data acquisition point of view, we are using an adapter design pattern to simplify the data ingestion from different sources. Check the [developers' readme](README.dev.md) for further information.
