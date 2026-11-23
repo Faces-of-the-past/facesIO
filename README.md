@@ -3,30 +3,25 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Lifecycle: experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
 
-From the point of view of data management, this project has two challenges ahead:
+## Motivation
 
-1. A classic data acquisition problem: digesting data from different sources (RKD's collection, Prado's collection, ...)
-2. A new research-specific problem: turning the data from 1. into pairs containing `sitter_id` and `sitter_image`. These are the elementary particles we are going to feed to our ML algorithm
+This repository solves two problems we have now, namely:
 
-Problem 1 has known solutions. One of them is using an adapter pattern, a concept from Object Oriented Programming.
+1. The need for filtering and managing data from a collection.
+2. The need to publish a subset of that data.
 
-Problem 2 forces us to think of data structures. My suggestion is to use `Artwork`, for individual records, possibly with multiple sitters on them, and `Sitter` for each of those sitters.
+In addition, it solves a problem we'll have in the near future:
 
-Eventually, a list (or iterable) of `Sitter` objects will be fed to the ML algorithm. One (or multiple) `Interface`s orchestrate this.
+1. The need of adding data sources from different musea.
 
-See diagram below:
+## Vision
 
-![](docs/classes.png)
+In order to make the user's life as easy as possible, we are letting the tool mimick the external complexity. The diagram below shows our vision:
 
-The idea is that the **same** `Collection` interface can handle all sources of data. The specific implementations for handling different input sources are delegated to the sub-classes. See example [here](docs/rkd_imports.ipynb).
+![](docs/diagram-simple.png)
 
-## Alternative approaches
-After discussing this idea with the engineers at the Social Sciences and Humanities section:
-### Reduce complexity
-If `PradoCollection` and `RKDCollection` just contain a data parser, they are just a function in disguise. Consider just using `read_prado(path)` and `read_rkd(path)`.
-### Consider using `pydantic`
-`pydantic` adds model validation on top of the class hierarchy.\
-### Consider using `attrs`
-`attrs` seems to be a lightweight alternative to `pydantic`
-### Consider using `polars`
-A more modern, schema + dataframe approach.
+Each object, `Collection`, `Artwork` and `Face` represents an intuitive concept for an art historian. They encapsulate the methods the researchers can use on each of them.
+
+From a data acquisition point of view, we are using an adapter design pattern to simplify the data ingestion from different sources. See here for [detailed diagram](docs/diagram-adapter.png).
+
+
