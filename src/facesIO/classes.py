@@ -15,10 +15,13 @@ import json
 from lxml import etree as ET
 from dataclasses import dataclass, asdict
 from typing import Self
-from facesIO.parsers import iter_rkd_records
+from facesIO.parsers import iter_rkd_records, load_reviews
 
 SOURCE_PRADO = "data/prado_example.rdf"
 SOURCE_RKD = "data/rkd_example.xml"
+
+REVIEW_KEPT_KEYS = ("status", "tags", "comment", "time")
+"""Review fields an artwork keeps (see `Artwork.append_review`). Leaves out personal data such as the reviewer's name."""
 
 @dataclass
 class Artwork:
@@ -43,6 +46,9 @@ class Artwork:
     source : str
         Where the artwork was read from (e.g. the path of the source file), so
         the full original record can be looked up later.
+    review : dict
+        Outcome of a manual review, if any (see `append_review`): its
+        ``status``, ``tags``, ``comment`` and ``time``. None if not reviewed.
     """
 
     id: str
@@ -53,6 +59,7 @@ class Artwork:
     images: list[str] = None
     sitter_ids: list[str] = None
     source: str = None
+    review: dict = None
 
     @property
     def uid(self) -> str:
@@ -75,6 +82,36 @@ class Artwork:
     def from_jsonl_line(cls, line: str) -> Self:
         """ Loads the artwork from a jsonl line """
         return cls(**json.loads(line))
+
+    def append_review(self, reviews: dict[str, dict]) -> Self:
+        """Enrich the artwork with its manual review, if there is one.
+
+        The review's corrected sitters *replace* `sitter_ids`: reviewers write
+        the full verified list, not only additions. Its status, tags, comment
+        and time are kept in `review`. The reviewer's name is deliberately not
+        kept, so it doesn't travel into exports such as `as_jsonl`.
+
+        Parameters
+        ----------
+        reviews : dict[str, dict]
+            All reviews, keyed by artwork uid, as returned by
+            `facesIO.parsers.load_reviews`.
+
+        Returns
+        -------
+        Artwork
+            The artwork itself (changed in place), so calls can be chained.
+        """
+        review = reviews.get(self.uid)
+        if review is None: # Not reviewed: nothing to do
+            return self
+
+        corrected_sitters = review.get("corrections", {}).get("sitter_ids")
+        if corrected_sitters is not None: # An empty list is a real correction: no sitters
+            self.sitter_ids = list(corrected_sitters)
+
+        self.review = {key: review[key] for key in REVIEW_KEPT_KEYS if key in review}
+        return self
 
 class ArtworkRKD(Artwork): # Inherits the dataclass features (repr, eq, fields) from Artwork
     """An artwork read from one RKD XML record.
@@ -239,6 +276,27 @@ class Collection:
 
         Duplication can happen easily when two collections are added """
         raise NotImplementedError("Function not yet implemented")
+
+    def append_reviews(self, review_file) -> Self:
+        """Enrich every artwork with its manual review, read from a jsonl file.
+
+        The file is read once, then `Artwork.append_review` is applied to each
+        artwork (see it for what a review changes). Unreviewed artworks are left as they were.
+
+        Parameters
+        ----------
+        review_file : str or Path
+            Path to the jsonl file of reviews (e.g. ``summary.jsonl``), one review per line.
+
+        Returns
+        -------
+        Collection
+            The collection itself (its artworks are changed in place), so calls can be chained.
+        """
+        reviews = load_reviews(review_file)
+        for artwork in self.artworks:
+            artwork.append_review(reviews)
+        return self
 
     def as_jsonl(self, file):
         """Export the collection as a jsonl file, one artwork per line.

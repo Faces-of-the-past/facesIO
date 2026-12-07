@@ -6,7 +6,7 @@ on GitHub Actions.
 import pytest
 
 from facesIO.classes import ArtworkRKD
-from facesIO.parsers import iter_rkd_records
+from facesIO.parsers import iter_rkd_records, load_reviews
 
 # Same layout as a real RKD export: adlibXML > recordList > record
 TINY_RKD_XML = """<?xml version="1.0" encoding="UTF-8"?>
@@ -77,3 +77,36 @@ def test_iter_rkd_records_feeds_artwork_rkd(tiny_rkd_path):
     assert [a.id for a in artworks] == ["1", "2", "3"]
     assert artworks[0].title == "Portret van een man"
     assert artworks[2].artist == "Schilder, Derde"
+
+
+# --- load_reviews ------------------------------------------------------------
+# Made-up reviews in the format of summary.jsonl (only the keys we use, plus a reviewer)
+TINY_REVIEWS_JSONL = (
+    '{"museum": "RKD", "priref": "1", "status": "edited", "tags": [], "corrections": {"sitter_ids": ["Fake, Ann"]}, "comment": "", "reviewer": "Somebody", "time": "2026-01-01T00:00:00.000Z"}\n'
+    '{"museum": "RKD", "priref": "2", "status": "edited", "tags": ["no_real_sitter"], "corrections": {}, "comment": "", "reviewer": "Somebody", "time": "2026-01-02T00:00:00.000Z"}\n'
+    '\n'  # A trailing empty line must be skipped
+)
+
+
+@pytest.fixture
+def tiny_reviews_path(tmp_path):
+    """Write the made-up reviews to a temporary jsonl file and return its path."""
+    path = tmp_path / "reviews.jsonl"
+    path.write_text(TINY_REVIEWS_JSONL, encoding="utf-8")
+    return path
+
+
+def test_load_reviews_keys_by_uid(tiny_reviews_path):
+    """Reviews are indexed like Artwork.uid ("<museum>-<priref>")."""
+    reviews = load_reviews(tiny_reviews_path)
+    assert set(reviews) == {"RKD-1", "RKD-2"}
+    assert reviews["RKD-2"]["tags"] == ["no_real_sitter"]
+
+
+def test_load_reviews_rejects_duplicates(tmp_path):
+    """Two reviews of the same artwork raise, since neither should silently win."""
+    line = TINY_REVIEWS_JSONL.splitlines()[0] + "\n"
+    path = tmp_path / "duplicated.jsonl"
+    path.write_text(line * 2, encoding="utf-8")
+    with pytest.raises(ValueError, match="RKD-1"):
+        load_reviews(path)

@@ -1,4 +1,5 @@
 """Tests for `facesIO.classes`."""
+import json
 from dataclasses import replace
 
 import pytest
@@ -29,6 +30,57 @@ def test_artwork_from_jsonl_line():
     assert artwork.id == "P000001"
     assert artwork.sitter_ids == ["sitter-1"]
     assert artwork.source == None
+
+
+# A made-up review of example_artwork (uid "Prado-P000001"), in the format of load_reviews
+EXAMPLE_REVIEWS = {
+    "Prado-P000001": {
+        "museum": "Prado", "priref": "P000001", "status": "edited", "tags": ["anonymous_sitter"],
+        "corrections": {"sitter_ids": ["sitter-2", "sitter-3"]}, "comment": "",
+        "reviewer": "Somebody", "time": "2026-01-01T00:00:00.000Z",
+    }
+}
+
+
+def test_append_review_replaces_sitters(example_artwork):
+    """Corrected sitters replace the original ones; status and tags are kept, the reviewer is not."""
+    artwork = example_artwork.append_review(EXAMPLE_REVIEWS)
+    assert artwork is example_artwork  # Changed in place and returned
+    assert artwork.sitter_ids == ["sitter-2", "sitter-3"]
+    assert artwork.review["status"] == "edited"
+    assert artwork.review["tags"] == ["anonymous_sitter"]
+    assert "reviewer" not in artwork.review
+
+
+def test_append_review_without_correction_keeps_sitters(example_artwork):
+    """A review with no sitter correction keeps the original sitters but is still recorded."""
+    reviews = {"Prado-P000001": {**EXAMPLE_REVIEWS["Prado-P000001"], "status": "ok", "corrections": {}}}
+    example_artwork.append_review(reviews)
+    assert example_artwork.sitter_ids == ["sitter-1"]
+    assert example_artwork.review["status"] == "ok"
+
+
+def test_append_review_empty_correction_removes_sitters(example_artwork):
+    """An empty corrected list is a real correction: the artwork has no sitters."""
+    reviews = {"Prado-P000001": {**EXAMPLE_REVIEWS["Prado-P000001"], "corrections": {"sitter_ids": []}}}
+    example_artwork.append_review(reviews)
+    assert example_artwork.sitter_ids == []
+
+
+def test_append_review_unreviewed_unchanged(example_artwork):
+    """An artwork with no review is left as it was."""
+    before = replace(example_artwork)
+    example_artwork.append_review({"RKD-5": EXAMPLE_REVIEWS["Prado-P000001"]})
+    assert example_artwork == before
+    assert example_artwork.review is None
+
+
+def test_append_review_survives_jsonl(example_artwork):
+    """The kept review is exported to jsonl and read back."""
+    example_artwork.append_review(EXAMPLE_REVIEWS)
+    line = example_artwork.as_jsonl_line()
+    assert "Somebody" not in line  # The reviewer's name doesn't leak into exports
+    assert Artwork.from_jsonl_line(line) == example_artwork
 
 # --- Collection --------------------------------------------------------------
 @pytest.mark.skipif(IN_GITHUB_ACTIONS, reason="Source file only available locally")
@@ -140,6 +192,19 @@ def test_collection_copies_artworks(example_artwork):
 
     from_generator = Collection(a for a in [example_artwork])
     assert from_generator.artworks == [example_artwork]
+
+
+def test_collection_append_reviews(example_artwork, tmp_path):
+    """Reviews are read from a file and applied to the matching artworks only."""
+    unreviewed = replace(example_artwork, id="P000002")
+    collection = Collection([example_artwork, unreviewed])
+    review_file = tmp_path / "reviews.jsonl"
+    review_file.write_text(json.dumps(EXAMPLE_REVIEWS["Prado-P000001"]) + "\n", encoding="utf-8")
+
+    assert collection.append_reviews(review_file) is collection  # Changed in place and returned
+    assert collection.artworks[0].sitter_ids == ["sitter-2", "sitter-3"]
+    assert collection.artworks[1].sitter_ids == ["sitter-1"]
+    assert collection.artworks[1].review is None
 
 
 def test_collection_add_non_collection_raises(example_artwork):
